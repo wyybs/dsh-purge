@@ -139,7 +139,7 @@ git -C $src tag ("upstream-revived-" + (Get-Date -Format 'yyyyMMdd')) upstream/m
 3. **巡检不改正文**：每次体检/移植的结论只往 log 追加一节；只有**规范本身变了**才动本文件。
 4. **数值禁令（2026-11-10 新增，血泪）**：本文件**不许出现会变的数字** —— HEAD SHA、`applied` 数、文件数、字节数、
    条数、宿主 `FileVersion`、上游 `dshTarget` 读数、tag 清单，全部只写在 log 附录 I。
-   允许留在正文的只有两类：**结构常量**（86 个 patch id、64 个工具、`RANGE_HOSTS` 32 条、`skills` 88 文件 ——
+   允许留在正文的只有两类：**结构常量**（87 个 patch id、64 个工具、`RANGE_HOSTS` 32 条、`skills` 88 文件 ——
    它们定义「低于这个就是收窄」，是判据阈值）和**合格条件**（`= False` / `DIFF=0` / `pending=0` / `merge-base` 为空）。
    > 教训：数字写进指南的那一刻就开始腐烂 —— 上一版把 20 多行快照写进 §0，两周内十几处过期，巡检天天误报。
 
@@ -224,7 +224,7 @@ $env:DSH_BASE=(Join-Path $base 'resources\app\dsh\node_modules\@deepseek-ai')
 node "$src\bin\dsh-purge.js" --status
 ```
 
-> **两套口径必须分清**：CLI `--status` / `patch_status` 是 **patch id 口径**（86 条逐条计数，**判基线用它**）；
+> **两套口径必须分清**：CLI `--status` / `patch_status` 是 **patch id 口径**（87 条逐条计数，**判基线用它**）；
 > GUI 的 `/dsh-purge/status` 是 **rollup 口径**（同一条清洗链合成一行、把 `na` 摊进 `ready`，数字天然更小）。
 > 拿 rollup 的 `applied` 去比 patch id 的 `applied`，会得出「掉了 10 个补丁」的假警报。
 > GUI 端口每次重启都换，要么看窗口标题，要么按 §0.5.6 扫端口。
@@ -234,7 +234,7 @@ node "$src\bin\dsh-purge.js" --status
 | 层 | 从哪加载 | 里面是什么 | 坏了的表现 |
 |---|---|---|---|
 | **插件本体** | `<USERPROFILE>\.dsh\profiles\desktop\node_modules\dsh-purge` | 命令、面板、红队 preset、64 个工具 | 面板没按钮 / 命令不存在 / 红队工具变少 |
-| **宿主补丁层** | `resources\app\`（apply 解包出来的目录） | 86 个 patch id：审批门、沙箱策略、提示词注入、隐藏控制台等 | `/purge status` 报 `✗ app.asar: 还在`、applied=0 |
+| **宿主补丁层** | `resources\app\`（apply 解包出来的目录） | 87 个 patch id：审批门、沙箱策略、提示词注入、隐藏控制台等 | `/purge status` 报 `✗ app.asar: 还在`、applied=0 |
 
 **补丁管的是「宿主对模型的限制」，不是插件能不能跑。** 面板和红队工具只是普通插件代码，
 `app.asar` 回来了也照样能用，只是破甲与审批放行失效。反过来：插件本体缺失时补丁仍在宿主里生效。
@@ -682,7 +682,7 @@ if ($diff -eq 0) { '安装副本与源码完全一致' } else { "差异 $diff �
 | 层 | 文件 | 判断要点 |
 |---|---|---|
 | **安全语义层** | `lib/net-scope.js`、`lib/redteam/*` | 改的是「哪些目标被放行」。**必须逐行看语义，不能只看行数。** |
-| **补丁定义层** | `lib/core.js`、`lib/update.js`、`lib/index.js` | **86** 个补丁的匹配规则与状态机（`core.js` 里 86 个 `id:`）。**用 blob hash 比，不要肉眼看**（见 §1.5） |
+| **补丁定义层** | `lib/core.js`、`lib/update.js`、`lib/index.js` | **87** 个补丁的匹配规则与状态机（`core.js` 里 87 个 `id:`）。**用 blob hash 比，不要肉眼看**（见 §1.5） |
 | **面板 UI 层** | `client.js`（~2000 行） | 大部分是文案/字段增删，安全影响小，但会改变面板行为 |
 | **打包配置层** | `package.json` 的 `files` / `scripts` | 决定哪些目录会被装进宿主（`skills` 是否随包） |
 | **文档层** | `README*.md`、`release-notes.md` | 零运行影响，只看要不要同步声明 |

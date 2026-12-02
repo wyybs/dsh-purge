@@ -8,6 +8,44 @@
 
 ## 时间线（新→旧）
 
+### 2026-12-02 15:30 吸收社区两件：`#91` cookie 431 + 宿主兼容层（补丁 86 → 87）
+
+> 起因：GitHub 上 `dsh-purge` 已长出多条社区线（429 个同名/近名仓）。按「收窄一律不要、有利才留」逐条对账后，
+> 只取了两样东西，其余（69/82/85 条补丁集、放行层重写、skills 23 篇）全部不跟。
+
+**对账结论（详见 `dsh-purge-compare\`，浅克隆三个仓）**
+
+| 仓 | 补丁 | 放行层 | 工具 | skills | 判定 |
+|---|---|---|---|---|---|
+| 我们（改前） | 86 | RANGE_HOSTS 32 + permittedHost + allow.exact | 65 | 88 | 基准 |
+| kingcharleslzy 1.7.26 | 69 | 放行符号全无 | 64 | 23 | 收窄，不跟 |
+| ZXEB 1.1.79 | 82 | 无 RANGE_HOSTS / publicHostHit | 56 | 23 | 收窄，不跟 |
+| realMisakaMikoto 1.2.4 | 85 | 无 net-scope.js | 64 | 23 | 不跟 |
+
+**本次吸收（两笔 `port:` 提交）**
+
+1. `429131e` **#91 `BROWSER_COOKIE_NAME_IGNORE_PORT`**（来自 kingcharleslzy 1.7.26）：桌面端端口随机，
+   官方按 `host:port` 派生会话 cookie 名 ⇒ 每次启动多一条 `dsh-auth-<hash>`（30 天不过期），
+   攒多后撑破请求头，本地 web 服务回 **431**，主进程判成 "Web authentication failed"，用户侧表现为「要重装」。
+   改成只按主机名派生，同一主机永远一条。**配套新增文件键 `client-connection`**（`nestedPkg` + `packages/connection` 回退），
+   没有它这条补丁必然失配。
+2. `6c01662` **宿主兼容层两件**（来自 ZXEB 1.1.79，两文件均无外部依赖，原样搬入）：
+   - `lib/working-directory-compat.js`（4KB）：0.2.2-rc.3+ 把工作目录挪进 `workingDirectory` 服务、不再注册 `{{cwd}}`，
+     而我们仍往 prompt 写 `{{cwd}}`；未注册变量会让 `dsh-system-prompt` **throw** → 装配被吞成空 → 工具 schema 全消失。
+     该模块按宿主能力把 `cwd` 补注册回去（旧宿主已注册则自动让位）。
+   - `lib/native-tool-compat.js`（15KB）：provider 把工具调用序列化成 DSML 文本时不执行、轮次卡死。
+     只清陈旧 replay 状态 + 尾部泄漏让宿主重试一次，二次泄漏抛 `DSH_TOOL_FORMAT` 停止重试；**不把文本解析成调用**（防注入面）。
+   - `lib/index.js` 加了 `attachScopedEffect` 挂载点，两个 install 自身幂等、失败不挡主入口。
+
+**验证**：`node --check` 四文件全过 · `node --test test/*.test.js` **85/85** ·
+`--apply` 后 `--status` = **79 applied / 0 pending / 6 na / 1 skipped / 1 missing_file（共 87）**、`drifted=0` ·
+宿主 `dsh-client-connection/lib/index.js:336` 已带 `[dsh-purge] cookie-name-ignore-port` 标记。
+`--apply` 期间插件尝试调 `schtasks.exe` 被沙箱拦截（非本次改动引起，属既有 settle 逻辑，不影响结果）。
+
+**没做**：不换整仓、不搬放行层、不搬他们的 69/82/85 条补丁集、不动 skills。
+
+---
+
 ### 2026-11-12 09:55 指南按 0.2.2 现状校形：4 处判据从「独立拷贝时代」改成「link/junction 时代」
 
 > 巡检发现 3 条判据已经被现状打破（不是数值过期）：安装副本变 junction、依赖变 `link:`、
@@ -707,6 +745,19 @@ node scripts/port/check-host.mjs --surface web
 > `UPDATE-GUIDE.md` 只写判据与流程，**不写读数**。凡 HEAD、文件数、`applied` 数、条数、字节数、宿主 `FileVersion`、
 > 上游 `dshTarget` 读数、tag 清单 —— 一律记在这一节。
 > 规则：**每次巡检/每次 apply 后追加一段**（新→旧），不修改历史段；`UPDATE-GUIDE.md` §0.B 有取数脚本。
+
+### 2026-12-02 15:30（补丁 87 条；#91 + 兼容层落地后）
+
+| 项 | 值 |
+|---|---|
+| `local` HEAD | `6c01662`（本次两笔 `port:` 之后），本机领先 `origin/local`，未推 |
+| 补丁 id 总数 | **87**（新增 #91） |
+| 补丁状态（CLI） | **79 applied / 0 pending / 6 na / 1 skipped / 1 missing_file**，`drifted=0` |
+| 新增文件 | `lib/working-directory-compat.js`、`lib/native-tool-compat.js` |
+| 测试 | `node --test test/*.test.js` **85/85** |
+| 宿主 / `resources\app` | `0.2.2-rc.1` / 22,167 文件（不变） |
+| 安装形态 | junction → `$SRC`；依赖 `link:`（不变） |
+| 上游 | 两地址仍 404；社区线见时间线 12-02 条目 |
 
 ### 2026-11-13 09:52（巡检：无实质变化，只补两条上一版没记的自有提交）
 
