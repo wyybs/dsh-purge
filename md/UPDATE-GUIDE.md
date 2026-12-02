@@ -239,6 +239,13 @@ node "$src\bin\dsh-purge.js" --status
 **补丁管的是「宿主对模型的限制」，不是插件能不能跑。** 面板和红队工具只是普通插件代码，
 `app.asar` 回来了也照样能用，只是破甲与审批放行失效。反过来：插件本体缺失时补丁仍在宿主里生效。
 
+> **另有第三件东西：宿主兼容层（runtime，不是补丁）** —— `lib/working-directory-compat.js` +
+> `lib/native-tool-compat.js`，在 `lib/index.js` 的 `apply()` 里用 `attachScopedEffect` 挂上。
+> 它们**不进 `resources\app`、不走 apply、不算 patch id**，作用是在宿主版本变化时兜住两类静默故障：
+> ① 0.2.2-rc.3+ 不再注册 `{{cwd}}` prompt 变量 ⇒ 未注册变量让 `dsh-system-prompt` throw ⇒ 装配空 ⇒ 工具 schema 全消失；
+> ② 工具调用被 provider 序列化成 DSML 文本 ⇒ 不执行、轮次卡死。
+> 两者在旧宿主上是无害 noop（内部先探宿主能力），**但删掉就是「升级后看不见东西」的定时炸弹**（见禁区 19）。
+
 > 唯一允许长期存在的 `missing_file`：**#71 `LIANGSHEN_IDENTITY_LINE`**
 > （`file: ["preset-liangshen","preset-liangshen-pkg"]` + `strictFiles:true`，本机没装「梁神」预设包 ⇒ 预期缺失）。
 > 除它之外出现 `missing_file`，一律当故障查。
@@ -727,6 +734,7 @@ foreach($pair in @(@('upstream',$up), @('fork',$fk))){
 | 审批放行 / 提示词注入 / 隐藏控制台 | 必须仍在 `applied` 里（按 patch id 查，别被 rollup 数字骗） | `/purge status` 或 CLI `--status` 对照对应 id |
 | 新增「默认关闭 / 需显式开启」开关 | 一律按收窄处理 | diff 里找 `enabled: false`、`?? false`、`optIn` |
 | 写死地址 | 运行代码里只允许 §4.1.2 白名单列的 5 处，且 `dsh.install` 三处必须是 `wyybs` | `git grep -n 'YuJunZhiXue' -- lib client.js \| grep -v -E 'update\.js:12\|redteam/ui\.js:360\|client\.js:(143\|501)'` → **输出必须为空**（白名单细节见 §4.1.2） |
+| 宿主兼容层 | `lib/working-directory-compat.js`、`lib/native-tool-compat.js` 必须在，且 `lib/index.js` 里挂载两处 | `grep -c "attachScopedEffect" lib/index.js` == **3**（1 处定义 + 2 处调用）；调用少一行就是「升到 rc.3+ 工具全消失」的定时炸弹（禁区 20） |
 
 > 判完性质再谈工作量。**「收窄」的项目不进 cherry-pick 清单**，只在 §2 汇报里列出并标「不跟」，
 > 让用户看得见「上游砍了什么、我们没跟」。
@@ -761,7 +769,7 @@ foreach($pair in @(@('upstream',$up), @('fork',$fk))){
 组别固定按这个顺序，方便用户勾选：
 
 1. **安全语义**（`lib/net-scope.js`、`lib/redteam/*`）—— 影响「谁能被探测」
-2. **补丁定义**（`lib/core.js` 等）—— 影响 **86** 个补丁能不能匹配上新宿主
+2. **补丁定义**（`lib/core.js` 等）—— 影响 **87** 个补丁能不能匹配上新宿主
 3. **面板 UI**（`client.js`）—— 影响交互
 4. **打包配置**（`package.json`）—— 影响安装时带哪些目录
 5. **技能库**（`skills/**`）—— 纯素材增减
@@ -1433,6 +1441,11 @@ git -C $src checkout -B local v1.1.73-wyybs
 19. **不许把「`spawn EPERM`」当沙箱配置问题处理**。2026-10-27/28 实测根因是
    **杀毒软件**拦 `CreateProcessAsUserW` 的受限令牌通道。先让用户临时关/加白杀软，
    不要浪费时间去改 AclSandbox 策略、也不要去装 pwsh（装了也不管用）。
+20. **不许删 `lib/working-directory-compat.js` / `lib/native-tool-compat.js`，也不许把
+   `lib/index.js` 里那两行 `attachScopedEffect(...)` 摘掉**。它们不产生 patch id、不出现在
+   `/purge status` 里，看起来「像是没人用的死代码」—— 实际上是新版宿主的兜底层：
+   删了之后升到 0.2.2-rc.3+ 会表现为「工具全消失、模型把调用写成文本」，而且**状态页全绿**，
+   极难倒查。要确认它们还活着：`grep -n "attachScopedEffect" lib/index.js` 必须是 **3 行命中**（1 行定义 + 2 行调用）。
 
 ---
 
@@ -1481,3 +1494,10 @@ git -C $src checkout -B local v1.1.73-wyybs
 > **先看 `UPDATE-LOG.md` 附录 F「待办清单」** —— 还没移植的 9 个文件（红队 `store-core` / `tools` 等）与 rc.5 实测都在那张表里，附「为什么不跟 / 动手前提 / 优先级」。动手前先翻一遍，别重复提案。
 
 > 本文件只写**下次还要执行的动作、判据与阈值**。任何「某天发生了什么、为什么改、当时量出来多少」的内容一律追加到 log，不进这里（判据见 §0.1）。
+
+> **`dsh-purge-compare\`（工作区根下）是什么**：三个社区线的浅克隆 —— `ZXEB_dsh-purge`（v1.1.79）、
+> `kingcharleslzy-ai_dsh-purge`（1.7.26）、`realMisakaMikoto_dsh-purge`（1.2.4）。
+> **只读参考，不是安装源、不进 `local`、不参与补丁**。用途只有两个：查「某条补丁在新宿主上别人怎么重锚」、
+> 以及对照工程做法（它的 138 个测试、`selfcheck` 分层自检）。
+> 反向警惕：这三家的补丁集分别只有 69 / 82 / 85 条，`skills` 都只有 23 篇、放行层全被重写或缺失 ——
+> **能力面一律以我们自己的 §1.5.1 基线为准，不以星数为准**（来源与对账见 `UPDATE-LOG.md` 12-02 条目）。
